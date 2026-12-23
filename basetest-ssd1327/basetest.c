@@ -17,7 +17,7 @@
 
 #if WAVESHARE_1IN5
 #define DECIMATEX 0
-#define DECIMATEY 1
+#define DECIMATEY 0
 #elif GM27
 #define DECIMATEX 0
 #define DECIMATEY 1
