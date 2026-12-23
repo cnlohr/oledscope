@@ -8,7 +8,17 @@
 // https://goldenmorninglcd.com/oled-display-module/2.7-inch-128x64-ssd1327-gme12864-115-iic-green-on-black/
 
 #define WAVESHARE_1IN5 1
-//#define GM27 1
+#define GM27 1
+
+#if WAVESHARE_1IN5
+#define DECIMATEX 0
+#define DECIMATEY 1
+#elif GM27
+#define DECIMATEX 0
+#define DECIMATEY 1
+#else
+#error need to define a functional device.
+#endif
 
 #define OLED_PORT C
 #define OLED_DATA 6
@@ -221,7 +231,7 @@ int main()
 	};
 	SendCommand( 0, force_two_row_mode, sizeof( force_two_row_mode ) );
 
-	int x = 128, y = 0;
+	int x = 128>>DECIMATEX, y = 0;
 	int yspeed = 1;
 	int yspeed_direction = 0;
 	int ofs = 0;
@@ -229,7 +239,7 @@ int main()
 	while(1)
 	{
 		//ofs += 128;
-		SetPixelTo( sintable127[((x>>16)+ofs)&0x1ff], sintable127[((y>>16)+ofs)&0x1ff] );
+		SetPixelTo( sintable127[((x>>16)+ofs)&0x1ff]>>DECIMATEX, sintable127[((y>>16)+ofs)&0x1ff]>>DECIMATEY );
 		Delay_Us( 80 );
 		x+=65536; y += yspeed;
 
