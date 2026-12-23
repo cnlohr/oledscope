@@ -8,7 +8,7 @@ Soor (Görg Pflug), from my [Discord Server](https://discord.gg/CCeyWyZ) uncover
 
 Then, I noticed that newer 128x128 displays were coming out. And Soor(Görg Pflug)'s research went more in the direction of accelerated shape rendering [video](https://www.youtube.com/watch?v=MwNGKHWkvP8) [code](https://github.com/GoergPflug/ssd1306-Hardware3D) but I remained fascinated specifically with vector scopes.
 
-Another thing that came with the newer 128x128 displays was a new controller, the [SSH1107](https://www.displayfuture.com/Display/datasheet/controller/SH1107.pdf).  While it may be possible, with other register setting to use a [SSD1327](https://cdn.sparkfun.com/assets/1/a/5/d/4/DS-15890-Zio_OLED.pdf), this entire repo is written around the SSH1107.
+Another thing that came with the newer 128x128 displays was a new controller, the [SH1107](https://www.displayfuture.com/Display/datasheet/controller/SH1107.pdf).  While it may be possible with the [SSD1327](https://cdn.sparkfun.com/assets/1/a/5/d/4/DS-15890-Zio_OLED.pdf), you can see how in `basetest-ssd1327`, most of this repo is written around the SH1107.
 
 With this knowledge, I decided to set out and see if I could make a USB controlled scope out of this 10 cent processor and $4 screen.  For that story, feel free to read below. But, let's just say it was a success.
 

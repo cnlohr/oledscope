@@ -1,4 +1,4 @@
-#include "ch32v003fun.h"
+#include "ch32fun.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -11,6 +11,11 @@
 
 #include "rv003usb.h"
 
+#if SSD1327
+#elif SH1107
+#else
+#error Need to define SSD1327 or SH1107
+#endif
 
 #define NOPBYTE 0xff
 #define NRPXW 1
@@ -46,6 +51,8 @@ static void FillSPIPayload( uint8_t * buffer )
 {
 	uint32_t local_tail = scratch_tail;
 	uint32_t remain = (scratch_head - scratch_tail) & SCRATCH_MASK;
+
+#if SH1107
 	if( remain >= 3 )
 	{
 		// Create grid to brr as fast as possible.
@@ -66,6 +73,29 @@ static void FillSPIPayload( uint8_t * buffer )
 		buffer[3] = 0xdc;
 		buffer[2] = (ctr&1)?6:4;
 	}
+#else
+	// SSD1327
+	if( remain >= 3 )
+	{
+		// Create grid to brr as fast as possible.
+		uint16_t word = scratch[local_tail];
+		scratch_tail = (local_tail + 1) & SCRATCH_MASK;
+		
+		buffer[1] = 0xa1;
+		buffer[0] = word & 0x7f;
+		buffer[3] = 0xa2;
+		buffer[2] = (word>>8) & 0x7f;
+	}
+	else
+	{
+		static uint32_t ctr;
+		ctr++;
+		buffer[1] = 0xa1;
+		buffer[0] = (ctr&1)?6:4; //ctr;
+		buffer[3] = 0xa2;
+		buffer[2] = (ctr&1)?6:4;
+	}
+#endif
 }
 
 
@@ -129,6 +159,7 @@ int main()
 
 	// Initialize display.
 	const uint8_t commands[] = {
+#if SH1107
 		0xae, // Turn OLED off
 		0x00, // Low column
 		0x10, // High column
@@ -150,6 +181,11 @@ int main()
 		0xdb, 0xff, // Set vcomh
 
 		0xaf, // Display on.
+#else
+		// SSD1327
+
+#endif
+
 	};
 	SendCommand( 0, commands, sizeof( commands ) );
 	Delay_Ms( 2 );
