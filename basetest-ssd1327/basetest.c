@@ -8,7 +8,12 @@
 // https://goldenmorninglcd.com/oled-display-module/2.7-inch-128x64-ssd1327-gme12864-115-iic-green-on-black/
 
 #define WAVESHARE_1IN5 1
-#define GM27 1
+//#define GM27 1
+
+//#define DO_SPI 1
+#define DO_I2C 1
+
+#define I2CDELAY ADD_N_NOPS(6) // Tested OK at 4.  Be safe, set to 8
 
 #if WAVESHARE_1IN5
 #define DECIMATEX 0
@@ -20,45 +25,77 @@
 #error need to define a functional device.
 #endif
 
-#define OLED_PORT C
-#define OLED_DATA 6
-#define OLED_CLOCK 5
-#define OLED_DC 4
-#define OLED_CS 2
-#define OLED_RST 1
+#define OLED_DATA PC6
+#define OLED_CLOCK PC5
+#define OLED_DC PC4
+#define OLED_CS PC2
+#define OLED_RST PC1
 
 // Reads in on rising clock, MSB first.
 
-#define LOCAL_CONCAT( A, B) A##B
-#define LOCAL_EXP_CONCATENATOR(A, B) LOCAL_CONCAT(A,B)
-#define OLEDGPIO LOCAL_EXP_CONCATENATOR(GPIO, OLED_PORT)
-
-#define OLED_PIN_TO( port, value ) { OLEDGPIO->BSHR = 1<<(((!(value))<<4) + (port)); }
-
 static void WriteByte( uint32_t byte )
 {
+#if DO_SPI
 	int i;
 	for( i = 0; i < 8; )
 	{
 		OLEDGPIO->BCR = 1<<OLED_CLOCK;
-		OLED_PIN_TO( OLED_DATA, byte & 0x80 )
+		funDigitalWrite( OLED_DATA, byte & 0x80 )
 		byte <<= 1;
 		i++;
 		OLEDGPIO->BSHR = 1<<OLED_CLOCK;
 	}
 	OLEDGPIO->BCR = 1<<OLED_CLOCK;
+#else
+	// Assumes CLOCK is HIGH, and DATA is don't care.
+	for( int i = 0; i < 9 /*Forced aCK*/; )
+	{
+		funDigitalWrite( OLED_CLOCK, 0 );
+		I2CDELAY
+		funDigitalWrite( OLED_DATA, !!(byte & 0x80) );
+		I2CDELAY
+		byte <<= 1;
+		i++;
+		funDigitalWrite( OLED_CLOCK, 1 );
+		I2CDELAY
+	}
+#endif
 }
 
 static void SendCommand( uint32_t is_data, const uint8_t * data, int len )
 {
 	int i;
-	OLED_PIN_TO( OLED_DC, is_data )
-	OLED_PIN_TO( OLED_CS, 0 )
+#if DO_SPI
+	funDigitalWrite( OLED_DC, is_data )
+	funDigitalWrite( OLED_CS, 0 )
 	for( i = 0; i < len; i++)
 	{
 		WriteByte( data[i] );
 	}
-	OLED_PIN_TO( OLED_CS, 1 )
+	funDigitalWrite( OLED_CS, 1 )
+#else
+	funDigitalWrite( OLED_CLOCK, 1 );
+	funDigitalWrite( OLED_DATA, 1 );
+	I2CDELAY
+	funDigitalWrite( OLED_DATA, 0 ); // Start condition
+
+	//WriteByte( is_data ? 0x7c : 0x78 );
+	//WriteByte( is_data ? 0x80 : 0x00 );
+	WriteByte( 0x78 ); // Assume SA0 = 0
+	WriteByte( is_data ? 0x40 : 0x00 );
+	for( int i = 0; i < len; i++)
+	{
+		WriteByte( data[i] );
+	}
+	funDigitalWrite( OLED_DATA, 0 ); // Setup for stop
+	I2CDELAY
+	funDigitalWrite( OLED_CLOCK, 0 );
+	I2CDELAY
+	funDigitalWrite( OLED_CLOCK, 1 );
+	I2CDELAY
+	funDigitalWrite( OLED_DATA, 1 ); // Stop
+	
+#endif
 }
 
 void SetPixelTo( int x, int y )
@@ -79,27 +116,20 @@ int main()
 	SystemInit();
 
 	// Enable GPIOs
-	RCC->APB2PCENR |= LOCAL_EXP_CONCATENATOR( RCC_APB2Periph_GPIO, OLED_PORT );
+	funGpioInitAll();
+	funDigitalWrite( OLED_DC, 0 ); // set SA0 to 0.
 
-	OLEDGPIO->CFGLR &= ~
-		(
-			(0xf<<(4*OLED_DATA)) |
-			(0xf<<(4*OLED_CLOCK)) |
-			(0xf<<(4*OLED_DC)) |
-			(0xf<<(4*OLED_CS)) |
-			(0xf<<(4*OLED_RST)) );
-			
-	OLEDGPIO->CFGLR |= 
-		((GPIO_Speed_50MHz | GPIO_CNF_OUT_PP)<<(4*OLED_DATA)) |
-		((GPIO_Speed_50MHz | GPIO_CNF_OUT_PP)<<(4*OLED_CLOCK)) |
-		((GPIO_Speed_50MHz | GPIO_CNF_OUT_PP)<<(4*OLED_CS)) |
-		((GPIO_Speed_50MHz | GPIO_CNF_OUT_PP)<<(4*OLED_DC)) |
-		((GPIO_Speed_50MHz | GPIO_CNF_OUT_PP)<<(4*OLED_RST));
+	funPinMode( OLED_DATA, GPIO_CFGLR_OUT_50Mhz_PP );
+	funPinMode( OLED_CLOCK, GPIO_CFGLR_OUT_50Mhz_PP );
+	funPinMode( OLED_DC, GPIO_CFGLR_OUT_50Mhz_PP );
+	funPinMode( OLED_CS, GPIO_CFGLR_OUT_50Mhz_PP );
+	funPinMode( OLED_RST, GPIO_CFGLR_OUT_50Mhz_PP );
 
-	OLEDGPIO->BCR = 1<<OLED_RST;
-	OLEDGPIO->BSHR = 1<<OLED_CS;
+
+	funDigitalWrite( OLED_RST, 0 );
+	funDigitalWrite( OLED_CS, 1 );
 	Delay_Ms( 1 );
-	OLEDGPIO->BSHR = 1<<OLED_RST;
+	funDigitalWrite( OLED_RST, 1 );
 	Delay_Ms( 1 );
 
 
@@ -190,12 +220,14 @@ int main()
 
 
 	// Configure grey table to be speedy.
-	SendCommand( 0, (uint8_t[]){0xb8}, 1 );
+	uint8_t speedygray[17] = { 0xb8 };
 	int i;
 	for( i = 0; i < 16; i++ )
 	{
-		SendCommand( 0, (uint8_t[]){(i>8)?0x8:0}, 1 );
+		speedygray[i+1] = (i>8)?0x8:0;
 	}
+	SendCommand( 0, speedygray, sizeof(speedygray) );
+
 
 	// Write into RAM  (draw a diagonal line)
 	for( i = 0; i < 128; i++ )
