@@ -11,6 +11,8 @@
 
 #include "rv003usb.h"
 
+#define SSD1327 1
+
 #if SSD1327
 #elif SH1107
 #else
@@ -183,7 +185,57 @@ int main()
 		0xaf, // Display on.
 #else
 		// SSD1327
+		0xae, //--turn off oled panel
 
+		0x15,    //   set column address
+		0x00,    //  start column   0
+		0x7f,    //  end column   127
+
+		0x75,    //   set row address
+		0x00,    //  start row   0
+		0x7f,    //  end row   127
+
+		0x81,  // set contrast control
+		0x80,
+
+		0xa0,    // gment remap
+		0x51,   //51
+
+		0xa1,  // start line
+		0x00,
+
+		0xa2,  // display offset
+		0x00,
+
+		0xa4,    // rmal display
+		0xa8,    // set multiplex ratio
+		0x7f,
+
+		0xb1,  // set phase leghth
+		0xf1,
+
+		0xb3,  // set dclk
+		0x00,  //80Hz:0xc1 90Hz:0xe1   100Hz:0x00   110Hz:0x30 120Hz:0x50   130Hz:0x70     01
+
+		0xab,  //
+		0x01,  //
+
+		0xb6,  // set phase leghth
+		0x0f,
+
+		0xbe,
+		0x0f,
+
+		0xbc,
+		0x08,
+
+		0xd5,
+		0x62,
+
+		0xfd,
+		0x12,
+
+		0xaf, // Display on.
 #endif
 
 	};
@@ -192,7 +244,7 @@ int main()
 	
 	// NOTES ABOUT D5 / D9 -> D5 seems primary clock and divisor control.  D9-> Some other tuning.
 	// DC -> ???? changing this seems to cause display to disable frequently.
-	
+#if SH1107
 	// No idea what this does.
 	SendCommand( 0, (uint8_t[]){0xff, 0xff, 0xe2, 0x04}, 4 );
 	Delay_Ms( 2 );
@@ -240,7 +292,54 @@ int main()
 		0xa8, 0, // Set MUX ratio (Actually # of lines to scan) (But it's this + 1)  You can make this 1 for wider.
 	};
 	SendCommand( 0, force_two_row_mode, sizeof( force_two_row_mode ) );
+#else
+	//SSD1327-specific
 
+	// Configure grey table to be speedy.
+	uint8_t speedygray[17] = { 0xb8 };
+	int i;
+	for( i = 0; i < 16; i++ )
+	{
+		speedygray[i+1] = (i>8)?0x8:0;
+	}
+	SendCommand( 0, speedygray, sizeof(speedygray) );
+
+
+	// Write into RAM  (draw a diagonal line)
+	for( i = 0; i < 128; i++ )
+	{
+		uint8_t ramwriteprepare[] = {
+			0x75,
+			i, i,
+			//0x00 | (i&0xf), // Row Low-address
+			//0x10 | (i>>4), // Row High-address
+			0x15,
+			0x00, 0xff, // 0..128
+		};
+		// Write out row of data
+		SendCommand( 0, ramwriteprepare, sizeof( ramwriteprepare ) );
+		uint8_t data[64] = { 0 };
+
+		// Tricky: Make first 2 rows black so we can turn off the pixel if we want.
+		// This creates the diagonal line.
+		int pxloc = i-2;
+		if( pxloc >= 0 )
+		{
+			data[pxloc>>1] = 0xf<<(4-(pxloc&1)*4);
+		}
+
+		SendCommand( 1, data, sizeof( data ) );
+	}
+
+	uint8_t force_two_row_mode[] = {
+		0xB6, 0x01,
+		0xB1, 0x61, // Trade-off between brightness and speed.
+		0xb3, 0xf0, // Fastest possible clock configuration
+		0xa8, 1, // Set MUX ratio (Actually # of lines to scan) (But it's this + 1)
+	};
+	SendCommand( 0, force_two_row_mode, sizeof( force_two_row_mode ) );
+
+#endif
 	// Fill out the buffer with some data.
 	memset( spi_payload, NOPBYTE, sizeof( spi_payload ) );
 
